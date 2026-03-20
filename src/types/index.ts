@@ -1,4 +1,4 @@
-// ─── Units & Dimensions ─────────────────────────────────────────────────────
+// ─── Units & Dimensions ──────────────────────────────────────────────────────
 
 export type Unit = 'in' | 'mm';
 export type DPI = 72 | 150 | 300;
@@ -23,9 +23,8 @@ export interface BookConfig {
   dpi: DPI;
 }
 
-// ─── Layout & Frames ────────────────────────────────────────────────────────
+// ─── Layout & Frames ─────────────────────────────────────────────────────────
 
-/** All positional values are normalised 0–1 relative to the page area */
 export interface Frame {
   id: string;
   x: number;
@@ -42,7 +41,7 @@ export interface LayoutPreset {
   createdAt: number;
 }
 
-// ─── Crop / Pan State ───────────────────────────────────────────────────────
+// ─── Crop / Pan State ────────────────────────────────────────────────────────
 
 export interface CropState {
   translateX: number;
@@ -50,15 +49,30 @@ export interface CropState {
   scale: number;
 }
 
-// ─── Page ───────────────────────────────────────────────────────────────────
+// ─── Background ──────────────────────────────────────────────────────────────
+
+export type BgType = 'solid' | 'gradient';
+
+export interface PageBackground {
+  type: BgType;
+  /** solid: one color; gradient: start color */
+  color: string;
+  /** gradient end color */
+  color2?: string;
+  /** gradient angle in degrees */
+  angle?: number;
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
 
 export interface PageState {
   id: string;
   index: number;
   frames: Frame[];
-  /** frame.id → media fileName */
   frameImageMap: Record<string, string>;
   frameCropState: Record<string, CropState>;
+  /** Optional per-page background */
+  background?: PageBackground;
 }
 
 // ─── Project ─────────────────────────────────────────────────────────────────
@@ -71,7 +85,7 @@ export interface ProjectState {
   updatedAt: number;
 }
 
-// ─── Media ──────────────────────────────────────────────────────────────────
+// ─── Media ───────────────────────────────────────────────────────────────────
 
 export interface MediaItem {
   fileName: string;
@@ -81,7 +95,7 @@ export interface MediaItem {
   height: number;
 }
 
-// ─── Export ─────────────────────────────────────────────────────────────────
+// ─── Export ──────────────────────────────────────────────────────────────────
 
 export type ExportWorkerMessage =
   | { type: 'progress'; page: number; total: number }
