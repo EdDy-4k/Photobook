@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadProjectState } from './store/db';
 import { useBookStore } from './store/bookStore';
-import { Header } from './components/Header';
+import { Header, type Tab } from './components/Header';
 import { DocumentSetupPanel } from './components/DocumentSetupPanel';
 import { LayoutPanel } from './components/LayoutPanel';
 import { BackgroundPanel } from './components/BackgroundPanel';
@@ -10,8 +10,6 @@ import { ExportPanel } from './components/ExportPanel';
 import { Canvas } from './components/Canvas';
 import { PageNavigator } from './components/PageNavigator';
 import { useHotkeys } from './hooks/useHotkeys';
-
-type Tab = 'document' | 'layout' | 'background' | 'media' | 'export';
 
 function AppShell() {
   const [activeTab, setActiveTab] = useState<Tab>('layout');
@@ -59,6 +57,9 @@ export default function App() {
     <div className="error-screen">
       <p className="error-title">Could not open local database</p>
       <pre className="error-msg">{error}</pre>
+      <p className="error-hint">
+        Make sure you are not in private/incognito mode. IndexedDB is required.
+      </p>
     </div>
   );
   return <AppShell />;

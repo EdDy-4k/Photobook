@@ -119,14 +119,14 @@ async function compilePDF(input: ExportWorkerInput): Promise<ArrayBuffer> {
   }
 
   const pdfBytes = await pdfDoc.save();
-  return pdfBytes.buffer;
+  return pdfBytes.buffer as ArrayBuffer;
 }
 
 self.onmessage = async (e: MessageEvent<ExportWorkerInput>) => {
   try {
     const pdfBytes = await compilePDF(e.data);
     const doneMsg: ExportWorkerMessage = { type: 'done', pdfBytes };
-    self.postMessage(doneMsg, [pdfBytes]);
+    self.postMessage(doneMsg, { transfer: [doneMsg.pdfBytes as ArrayBuffer] });
   } catch (err) {
     const errMsg: ExportWorkerMessage = {
       type: 'error',
