@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import type { Frame, CropState } from '../types';
 import { useBookStore } from '../store/bookStore';
 
@@ -18,23 +18,67 @@ export function FrameCell({
   imageFile, cropState,
   isSelected, isCropping, pageBg,
 }: Props) {
-  const { selectFrame, enterCrop, exitCrop, updateCrop, assignImage } = useBookStore();
-  const [imgUrl, setImgUrl] = useState<string | null>(null);
-  const dragRef = useRef<{ startX: number; startY: number; tx: number; ty: number } | null>(null);
+  const { selectFrame, enterCrop, exitCrop, updateCrop, assignImage, clearFrameImage } =
+    useBookStore();
 
-  const px = frame.x * canvasW;
-  const py = frame.y * canvasH;
+  const [imgUrl, setImgUrl]           = useState<string | null>(null);
+  const [imgNatW, setImgNatW]         = useState(0);
+  const [imgNatH, setImgNatH]         = useState(0);
+  const [showRemoveBtn, setShowRemoveBtn] = useState(false);
+
+  const dragRef = useRef<{
+    startX: number; startY: number;
+    tx: number; ty: number;
+  } | null>(null);
+
+  // ── Frame pixel dimensions ──────────────────────────────────────────────────
+  const px = frame.x      * canvasW;
+  const py = frame.y      * canvasH;
   const pw = frame.width  * canvasW;
   const ph = frame.height * canvasH;
 
   const crop: CropState = cropState ?? { translateX: 0, translateY: 0, scale: 1 };
 
+  // ── Load image and capture natural dimensions ───────────────────────────────
   useEffect(() => {
-    if (!imageFile) { setImgUrl(null); return; }
+    if (!imageFile) { setImgUrl(null); setImgNatW(0); setImgNatH(0); return; }
     const url = URL.createObjectURL(imageFile);
+    const img = new Image();
+    img.onload = () => {
+      setImgNatW(img.naturalWidth);
+      setImgNatH(img.naturalHeight);
+    };
+    img.src = url;
     setImgUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [imageFile]);
+
+  // ── Compute image display size that FILLS the frame (object-fit: cover) ─────
+  const { baseW, baseH } = (() => {
+    if (!imgNatW || !imgNatH) return { baseW: pw, baseH: ph };
+    const scaleX = pw / imgNatW;
+    const scaleY = ph / imgNatH;
+    const scale  = Math.max(scaleX, scaleY); // cover behaviour
+    return {
+      baseW: imgNatW * scale,
+      baseH: imgNatH * scale,
+    };
+  })();
+
+  // Apply user zoom on top of cover scale
+  const displayW = baseW * crop.scale;
+  const displayH = baseH * crop.scale;
+
+  // Centre the image then apply pan offset
+  const maxTx = (displayW - pw) / 2;
+  const maxTy = (displayH - ph) / 2;
+  const clampedTx = Math.max(-maxTx, Math.min(maxTx, crop.translateX));
+  const clampedTy = Math.max(-maxTy, Math.min(maxTy, crop.translateY));
+
+  const imgLeft = (pw - displayW) / 2 + clampedTx;
+  const imgTop  = (ph - displayH) / 2 + clampedTy;
+
+  // ── Interactions ────────────────────────────────────────────────────────────
 
   function handleClick(e: React.MouseEvent) {
     e.stopPropagation();
@@ -55,24 +99,32 @@ export function FrameCell({
     };
   }
 
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (!dragRef.current || !isCropping) return;
+    const rawTx = dragRef.current.tx + (e.clientX - dragRef.current.startX);
+    const rawTy = dragRef.current.ty + (e.clientY - dragRef.current.startY);
+    const mTx = (displayW - pw) / 2;
+    const mTy = (displayH - ph) / 2;
+    updateCrop(frame.id, {
+      ...crop,
+      translateX: Math.max(-mTx, Math.min(mTx, rawTx)),
+      translateY: Math.max(-mTy, Math.min(mTy, rawTy)),
+    });
+  }, [isCropping, crop, frame.id, updateCrop, displayW, displayH, pw, ph]);
+
+  const handleMouseUp = useCallback(() => {
+    dragRef.current = null;
+  }, []);
+
   useEffect(() => {
     if (!isCropping) return;
-    function onMove(e: MouseEvent) {
-      if (!dragRef.current) return;
-      updateCrop(frame.id, {
-        ...crop,
-        translateX: dragRef.current.tx + (e.clientX - dragRef.current.startX),
-        translateY: dragRef.current.ty + (e.clientY - dragRef.current.startY),
-      });
-    }
-    function onUp() { dragRef.current = null; }
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup',   handleMouseUp);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup',   handleMouseUp);
     };
-  }, [isCropping, crop, frame.id, updateCrop]);
+  }, [isCropping, handleMouseMove, handleMouseUp]);
 
   function handleDrop(e: React.DragEvent) {
     e.preventDefault();
@@ -80,6 +132,14 @@ export function FrameCell({
     const fileName = e.dataTransfer.getData('text/plain');
     if (fileName) assignImage(frame.id, fileName);
   }
+
+  function handleRemove(e: React.MouseEvent) {
+    e.stopPropagation();
+    clearFrameImage(frame.id);
+    setShowRemoveBtn(false);
+  }
+
+  // ── Styles ──────────────────────────────────────────────────────────────────
 
   const border = isCropping
     ? '2px solid #f59e0b'
@@ -92,33 +152,42 @@ export function FrameCell({
       style={{
         position: 'absolute',
         left: px, top: py, width: pw, height: ph,
-        border, overflow: 'hidden',
+        border,
+        overflow: 'hidden',
         cursor: isCropping ? 'grab' : imageFile ? 'pointer' : 'default',
-        boxSizing: 'border-box', userSelect: 'none',
+        boxSizing: 'border-box',
+        userSelect: 'none',
         background: pageBg ?? '#ffffff',
       }}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onMouseDown={handleMouseDown}
+      onMouseEnter={() => { if (imageFile && !isCropping) setShowRemoveBtn(true); }}
+      onMouseLeave={() => setShowRemoveBtn(false)}
       onDrop={handleDrop}
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
     >
-      {imgUrl && (
+      {/* ── Image rendered with manually computed position ── */}
+      {imgUrl && imgNatW > 0 && (
         <img
           src={imgUrl}
           alt=""
           draggable={false}
           style={{
             position: 'absolute',
-            width: '100%', height: '100%',
-            objectFit: 'cover',
-            transform: `translate(${crop.translateX}px, ${crop.translateY}px) scale(${crop.scale})`,
-            transformOrigin: 'center center',
+            left: imgLeft,
+            top:  imgTop,
+            width:  displayW,
+            height: displayH,
+            maxWidth: 'none',  // <-- FIX: Stops Tailwind from crushing the image
+            maxHeight: 'none', // <-- FIX: Stops Tailwind from crushing the image
             pointerEvents: 'none',
+            display: 'block',
           }}
         />
       )}
 
+      {/* ── Empty frame placeholder ── */}
       {!imageFile && (
         <div style={{
           width: '100%', height: '100%',
@@ -134,36 +203,83 @@ export function FrameCell({
         </div>
       )}
 
+      {/* ── Remove button — shown on hover when image is placed ── */}
+      {showRemoveBtn && imageFile && !isCropping && (
+        <button
+          onClick={handleRemove}
+          title="Remove image from frame"
+          style={{
+            position: 'absolute',
+            top: 6, right: 6,
+            width: 24, height: 24,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(0,0,0,0.75)',
+            border: '1px solid rgba(255,255,255,0.3)',
+            borderRadius: '50%',
+            color: '#fff',
+            fontSize: 13,
+            cursor: 'pointer',
+            zIndex: 20,
+            lineHeight: 1,
+            transition: 'background 0.15s',
+          }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.background = '#c0392b';
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.background = 'rgba(0,0,0,0.75)';
+          }}
+        >
+          ✕
+        </button>
+      )}
+
+      {/* ── Adjust mode toolbar ── */}
       {isCropping && (
         <div
           style={{
             position: 'absolute', bottom: 6, left: '50%',
             transform: 'translateX(-50%)',
             display: 'flex', alignItems: 'center', gap: 8,
-            background: 'rgba(0,0,0,0.8)', borderRadius: 4,
-            padding: '4px 10px', zIndex: 20, whiteSpace: 'nowrap',
+            background: 'rgba(0,0,0,0.85)', borderRadius: 4,
+            padding: '5px 12px', zIndex: 20, whiteSpace: 'nowrap',
           }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <span style={{ color: '#aaa', fontSize: 10, fontFamily: 'var(--font-mono)' }}>
             drag to pan
           </span>
-          <span style={{ color: '#555', fontSize: 10 }}>|</span>
-          <span style={{ color: '#aaa', fontSize: 10, fontFamily: 'var(--font-mono)' }}>zoom</span>
+          <span style={{ color: '#444' }}>|</span>
+          <span style={{ color: '#aaa', fontSize: 10, fontFamily: 'var(--font-mono)' }}>
+            zoom
+          </span>
           <input
-            type="range" min={0.5} max={4} step={0.05}
+            type="range" min={1} max={4} step={0.05}
             value={crop.scale}
-            style={{ width: 70, accentColor: '#c8a96e' }}
-            onChange={(e) =>
-              updateCrop(frame.id, { ...crop, scale: parseFloat(e.target.value) })
-            }
+            style={{ width: 80, accentColor: '#c8a96e' }}
+            onChange={(e) => {
+              const newScale = parseFloat(e.target.value);
+              const newDisplayW = baseW * newScale;
+              const newDisplayH = baseH * newScale;
+              const newMaxTx = (newDisplayW - pw) / 2;
+              const newMaxTy = (newDisplayH - ph) / 2;
+              updateCrop(frame.id, {
+                scale: newScale,
+                translateX: Math.max(-newMaxTx, Math.min(newMaxTx, crop.translateX)),
+                translateY: Math.max(-newMaxTy, Math.min(newMaxTy, crop.translateY)),
+              });
+            }}
           />
+          <span style={{ color: '#aaa', fontSize: 10, fontFamily: 'var(--font-mono)', minWidth: 28 }}>
+            {Math.round(crop.scale * 100)}%
+          </span>
           <button
             style={{
-              background: 'transparent', border: '1px solid #555',
-              color: '#ccc', fontSize: 10, padding: '2px 8px',
-              cursor: 'pointer', borderRadius: 2,
-              fontFamily: 'var(--font-mono)',
+              background: 'transparent',
+              border: '1px solid #555',
+              color: '#ccc', fontSize: 10,
+              padding: '2px 8px', cursor: 'pointer',
+              borderRadius: 2, fontFamily: 'var(--font-mono)',
             }}
             onClick={(e) => { e.stopPropagation(); exitCrop(); }}
           >
@@ -172,7 +288,8 @@ export function FrameCell({
         </div>
       )}
 
-      {isSelected && !isCropping && imageFile && (
+      {/* ── Selection hint ── */}
+      {isSelected && !isCropping && imageFile && !showRemoveBtn && (
         <div style={{
           position: 'absolute', top: 4, right: 4,
           background: 'rgba(0,0,0,0.6)', color: '#c8a96e',
