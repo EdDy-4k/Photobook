@@ -11,6 +11,9 @@ import { Canvas } from './components/Canvas';
 import { PageNavigator } from './components/PageNavigator';
 import { useHotkeys } from './hooks/useHotkeys';
 
+// 👇 We import your new remote control here
+import { FrameStylePanel } from './components/FrameStylePanel'; 
+
 function AppShell() {
   const [activeTab, setActiveTab] = useState<Tab>('layout');
   useHotkeys();
@@ -26,7 +29,26 @@ function AppShell() {
           {activeTab === 'media'      && <MediaLibrary />}
           {activeTab === 'export'     && <ExportPanel />}
         </div>
-        <main className="canvas-area"><Canvas /></main>
+        
+        {/* 👇 We add position: 'relative' here so the panel knows to float inside this box */}
+        <main className="canvas-area" style={{ position: 'relative' }}>
+          <Canvas />
+          
+          {/* 👇 Here is the floating style panel! */}
+          <div style={{ 
+            position: 'absolute', 
+            top: '20px', 
+            right: '20px', 
+            width: '280px', 
+            zIndex: 50,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.15)', // Adds a soft drop-shadow
+            borderRadius: '8px'
+          }}>
+            <FrameStylePanel />
+          </div>
+          
+        </main>
+        
         <PageNavigator />
       </div>
     </div>

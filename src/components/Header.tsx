@@ -19,7 +19,7 @@ export function Header({ activeTab, onTabChange }: Props) {
     <header className="app-header">
       <div className="header-left">
         <span className="app-logo">Photobook Studio</span>
-        <span className="app-tagline">offline · print-ready · v3</span>
+        <span className="app-tagline">offline · print-ready · v8</span>
       </div>
       <nav className="header-tabs">
         {tabs.map((t) => (

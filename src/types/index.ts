@@ -31,6 +31,8 @@ export interface Frame {
   y: number;
   width: number;
   height: number;
+  zIndex?: number;
+  style?: { borderWidth?: number; borderColor?: string; borderRadius?: number };
 }
 
 export interface LayoutPreset {

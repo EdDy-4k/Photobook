@@ -27,6 +27,9 @@ interface BookStore {
   enterCrop: (frameId: string) => void;
   exitCrop: () => void;
   updateCrop: (frameId: string, crop: CropState) => void;
+  
+  // NEW: Action to handle border and corner styling
+  updateFrameStyle: (frameId: string, style: { borderWidth?: number; borderColor?: string; borderRadius?: number }) => void;
 
   setPageBackground: (pageIndex: number, bg: PageBackground | undefined) => void;
 
@@ -127,12 +130,11 @@ export const useBookStore = create<BookStore>((set, get) => ({
 
   selectFrame: (frameId) => set({ selectedFrameId: frameId }),
 
-  // FIX: Clear image searches ALL pages to find the frame
   clearFrameImage: (frameId) => {
     const { pages } = get();
     const updated = pages.map((p) => {
       const hasFrame = p.frames.some(f => f.id === frameId);
-      if (!hasFrame) return p; // Skip pages that don't have this frame
+      if (!hasFrame) return p; 
       
       const map = { ...p.frameImageMap };
       delete map[frameId];
@@ -144,12 +146,11 @@ export const useBookStore = create<BookStore>((set, get) => ({
     persist(get);
   },
 
-  // FIX: Assign image searches ALL pages to find the right frame
   assignImage: (frameId, fileName) => {
     const { pages } = get();
     const updated = pages.map((p) => {
       const hasFrame = p.frames.some(f => f.id === frameId);
-      if (!hasFrame) return p; // Skip pages that don't have this frame
+      if (!hasFrame) return p; 
 
       return {
         ...p,
@@ -167,13 +168,32 @@ export const useBookStore = create<BookStore>((set, get) => ({
   enterCrop: (frameId) => set({ cropFrameId: frameId }),
   exitCrop: () => set({ cropFrameId: null }),
 
-  // FIX: Update crop searches ALL pages to find the right frame
   updateCrop: (frameId, crop) => {
     const { pages } = get();
     const updated = pages.map((p) => {
       const hasFrame = p.frames.some(f => f.id === frameId);
       if (!hasFrame) return p;
       return { ...p, frameCropState: { ...p.frameCropState, [frameId]: crop } };
+    });
+    set({ pages: updated });
+    persist(get);
+  },
+
+  // NEW: Logic to find the correct frame and apply the border/radius styles
+  updateFrameStyle: (frameId, style) => {
+    const { pages } = get();
+    const updated = pages.map((p) => {
+      const hasFrame = p.frames.some(f => f.id === frameId);
+      if (!hasFrame) return p; 
+      
+      return {
+        ...p,
+        frames: p.frames.map(f => 
+          f.id === frameId 
+            ? { ...f, style: { ...(f.style || {}), ...style } } 
+            : f
+        )
+      };
     });
     set({ pages: updated });
     persist(get);
@@ -216,10 +236,8 @@ export const useBookStore = create<BookStore>((set, get) => ({
     persist(get);
   },
 
-  // FIX: Autofill now respects Spread Mode and fills both pages!
   autofillPage: (pageIndex, allAvailableFiles) => {
     const { pages, config } = get();
-    // Target both pages if spread mode is on
     const targetPages = config.spreadMode ? [pageIndex, pageIndex + 1] : [pageIndex];
 
     const usedImages = new Set<string>();
@@ -236,7 +254,7 @@ export const useBookStore = create<BookStore>((set, get) => ({
     if (unusedImages.length === 0) return;
 
     const updated = pages.map((p, i) => {
-      if (!targetPages.includes(i)) return p; // Only touch target pages
+      if (!targetPages.includes(i)) return p; 
 
       const emptyFrames = p.frames.filter(f => !p.frameImageMap[f.id]);
       if (emptyFrames.length === 0) return p;
@@ -247,7 +265,7 @@ export const useBookStore = create<BookStore>((set, get) => ({
 
       for (const frame of randomizedFrames) {
         if (unusedImages.length > 0) {
-          const nextImage = unusedImages.shift(); // take from the front of unused
+          const nextImage = unusedImages.shift(); 
           if (nextImage) {
             newImageMap[frame.id] = nextImage;
             newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };

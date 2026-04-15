@@ -141,19 +141,32 @@ export function FrameCell({
 
   // ── Styles ──────────────────────────────────────────────────────────────────
 
-  const border = isCropping
-    ? '2px solid #f59e0b'
+  // NEW: Safely grab the styles from the store (with fallbacks if they haven't been set yet)
+  const customBorderRadius = frame.style?.borderRadius || 0;
+  const customBorderWidth = frame.style?.borderWidth || 0;
+  const customBorderColor = frame.style?.borderColor || '#000000';
+
+  // Determine the actual CSS border
+  const border = customBorderWidth > 0 
+    ? `${customBorderWidth}px solid ${customBorderColor}`
+    : (!imageFile ? '1px dashed rgba(150,150,150,0.35)' : 'none');
+
+  // Use a box-shadow for the selection/crop state so it doesn't mess up the custom borders
+  const boxShadow = isCropping
+    ? '0 0 0 3px #f59e0b'
     : isSelected
-    ? '2px solid #c8a96e'
-    : '1px dashed rgba(150,150,150,0.35)';
+    ? '0 0 0 3px #c8a96e'
+    : 'none';
 
   return (
     <div
       style={{
         position: 'absolute',
         left: px, top: py, width: pw, height: ph,
-        border,
-        overflow: 'hidden',
+        border, // Applies our custom border
+        borderRadius: `${customBorderRadius}px`, // Applies our custom rounded corners
+        boxShadow, // Applies our selection glow
+        overflow: 'hidden', // This is the magic that forces the image to respect the rounded corners!
         cursor: isCropping ? 'grab' : imageFile ? 'pointer' : 'default',
         boxSizing: 'border-box',
         userSelect: 'none',
@@ -179,8 +192,8 @@ export function FrameCell({
             top:  imgTop,
             width:  displayW,
             height: displayH,
-            maxWidth: 'none',  // <-- FIX: Stops Tailwind from crushing the image
-            maxHeight: 'none', // <-- FIX: Stops Tailwind from crushing the image
+            maxWidth: 'none',  
+            maxHeight: 'none', 
             pointerEvents: 'none',
             display: 'block',
           }}
