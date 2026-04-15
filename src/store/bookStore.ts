@@ -1,9 +1,8 @@
 import { create } from 'zustand';
-import type { BookConfig, Frame, PageState, CropState, ProjectState } from '../types';
+import type { BookConfig, Frame, PageState, CropState, ProjectState, PageBackground } from '../types';
 import { makeEmptyPage, persistProjectState } from './db';
 
 interface BookStore {
-  // ── State ───────────────────────────────────────────────────────────────
   config: BookConfig;
   pages: PageState[];
   currentPageIndex: number;
@@ -12,29 +11,25 @@ interface BookStore {
   isExporting: boolean;
   exportProgress: number;
 
-  // ── Hydration ───────────────────────────────────────────────────────────
   hydrate: (project: ProjectState) => void;
-
-  // ── Config ──────────────────────────────────────────────────────────────
   setConfig: (config: BookConfig) => void;
 
-  // ── Page navigation ─────────────────────────────────────────────────────
   goToPage: (index: number) => void;
   addPage: () => void;
   deletePage: (index: number) => void;
+  reorderPages: (fromIndex: number, toIndex: number) => void;
 
-  // ── Frames ──────────────────────────────────────────────────────────────
   setFrames: (pageIndex: number, frames: Frame[]) => void;
   selectFrame: (frameId: string | null) => void;
   clearFrameImage: (frameId: string) => void;
   assignImage: (frameId: string, fileName: string) => void;
 
-  // ── Crop ────────────────────────────────────────────────────────────────
   enterCrop: (frameId: string) => void;
   exitCrop: () => void;
   updateCrop: (frameId: string, crop: CropState) => void;
 
-  // ── Export ──────────────────────────────────────────────────────────────
+  setPageBackground: (pageIndex: number, bg: PageBackground | undefined) => void;
+
   setExporting: (v: boolean) => void;
   setExportProgress: (n: number) => void;
 }
@@ -64,18 +59,13 @@ export const useBookStore = create<BookStore>((set, get) => ({
   isExporting: false,
   exportProgress: 0,
 
-  hydrate: (project) => {
-    set({
-      config: project.config,
-      pages: project.pages,
-      currentPageIndex: project.currentPageIndex,
-    });
-  },
+  hydrate: (project) => set({
+    config: project.config,
+    pages: project.pages,
+    currentPageIndex: project.currentPageIndex,
+  }),
 
-  setConfig: (config) => {
-    set({ config });
-    persist(get);
-  },
+  setConfig: (config) => { set({ config }); persist(get); },
 
   goToPage: (index) => {
     const { pages } = get();
@@ -94,10 +84,32 @@ export const useBookStore = create<BookStore>((set, get) => ({
 
   deletePage: (index) => {
     const { pages, currentPageIndex } = get();
-    if (pages.length <= 1) return; // keep at least one page
-    const updated = pages.filter((_, i) => i !== index).map((p, i) => ({ ...p, index: i }));
+    if (pages.length <= 1) return;
+    const updated = pages
+      .filter((_, i) => i !== index)
+      .map((p, i) => ({ ...p, index: i }));
     const nextIndex = Math.min(currentPageIndex, updated.length - 1);
     set({ pages: updated, currentPageIndex: nextIndex });
+    persist(get);
+  },
+
+  reorderPages: (fromIndex, toIndex) => {
+    const { pages, currentPageIndex } = get();
+    if (fromIndex === toIndex) return;
+    const updated = [...pages];
+    const [moved] = updated.splice(fromIndex, 1);
+    updated.splice(toIndex, 0, moved);
+    const reindexed = updated.map((p, i) => ({ ...p, index: i }));
+    // Keep current page tracked correctly after reorder
+    let newCurrent = currentPageIndex;
+    if (currentPageIndex === fromIndex) {
+      newCurrent = toIndex;
+    } else if (fromIndex < currentPageIndex && toIndex >= currentPageIndex) {
+      newCurrent = currentPageIndex - 1;
+    } else if (fromIndex > currentPageIndex && toIndex <= currentPageIndex) {
+      newCurrent = currentPageIndex + 1;
+    }
+    set({ pages: reindexed, currentPageIndex: newCurrent });
     persist(get);
   },
 
@@ -152,6 +164,15 @@ export const useBookStore = create<BookStore>((set, get) => ({
       if (i !== currentPageIndex) return p;
       return { ...p, frameCropState: { ...p.frameCropState, [frameId]: crop } };
     });
+    set({ pages: updated });
+    persist(get);
+  },
+
+  setPageBackground: (pageIndex, bg) => {
+    const { pages } = get();
+    const updated = pages.map((p, i) =>
+      i === pageIndex ? { ...p, background: bg } : p
+    );
     set({ pages: updated });
     persist(get);
   },

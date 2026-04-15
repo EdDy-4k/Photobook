@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import { loadProjectState } from './store/db';
 import { useBookStore } from './store/bookStore';
-import { Header } from './components/Header';
+import { Header, type Tab } from './components/Header';
 import { DocumentSetupPanel } from './components/DocumentSetupPanel';
 import { LayoutPanel } from './components/LayoutPanel';
+import { BackgroundPanel } from './components/BackgroundPanel';
 import { MediaLibrary } from './components/MediaLibrary';
 import { ExportPanel } from './components/ExportPanel';
 import { Canvas } from './components/Canvas';
 import { PageNavigator } from './components/PageNavigator';
 import { useHotkeys } from './hooks/useHotkeys';
-
-type Tab = 'document' | 'layout' | 'media' | 'export';
 
 function AppShell() {
   const [activeTab, setActiveTab] = useState<Tab>('layout');
@@ -19,22 +18,15 @@ function AppShell() {
   return (
     <div className="app-shell">
       <Header activeTab={activeTab} onTabChange={setActiveTab} />
-
       <div className="workspace">
-        {/* Left panel — switches based on tab */}
         <div className="left-panel">
-          {activeTab === 'document' && <DocumentSetupPanel />}
-          {activeTab === 'layout' && <LayoutPanel />}
-          {activeTab === 'media' && <MediaLibrary />}
-          {activeTab === 'export' && <ExportPanel />}
+          {activeTab === 'document'   && <DocumentSetupPanel />}
+          {activeTab === 'layout'     && <LayoutPanel />}
+          {activeTab === 'background' && <BackgroundPanel />}
+          {activeTab === 'media'      && <MediaLibrary />}
+          {activeTab === 'export'     && <ExportPanel />}
         </div>
-
-        {/* Centre canvas */}
-        <main className="canvas-area">
-          <Canvas />
-        </main>
-
-        {/* Right — page strip navigator */}
+        <main className="canvas-area"><Canvas /></main>
         <PageNavigator />
       </div>
     </div>
@@ -48,38 +40,27 @@ export default function App() {
 
   useEffect(() => {
     loadProjectState()
-      .then((project) => {
-        hydrate(project);
-        setReady(true);
-      })
+      .then((project) => { hydrate(project); setReady(true); })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : String(err));
-        setReady(true); // show error UI
+        setReady(true);
       });
   }, [hydrate]);
 
-  if (!ready) return <Splash />;
-  if (error) return <ErrorScreen message={error} />;
-  return <AppShell />;
-}
-
-function Splash() {
-  return (
+  if (!ready) return (
     <div className="splash">
       <div className="splash-spinner" />
       <p className="splash-text">Loading local workspace…</p>
     </div>
   );
-}
-
-function ErrorScreen({ message }: { message: string }) {
-  return (
+  if (error) return (
     <div className="error-screen">
       <p className="error-title">Could not open local database</p>
-      <pre className="error-msg">{message}</pre>
+      <pre className="error-msg">{error}</pre>
       <p className="error-hint">
-        Make sure you're not in private/incognito mode. IndexedDB is required.
+        Make sure you are not in private/incognito mode. IndexedDB is required.
       </p>
     </div>
   );
+  return <AppShell />;
 }

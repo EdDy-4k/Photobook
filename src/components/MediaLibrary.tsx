@@ -4,7 +4,7 @@ import { useBookStore } from '../store/bookStore';
 
 export function MediaLibrary() {
   const { items, addFiles, isLoading } = useMediaStore();
-  const { pages, currentPageIndex, setFrames } = useBookStore();
+  const { pages, currentPageIndex } = useBookStore();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -19,7 +19,6 @@ export function MediaLibrary() {
     if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
   }
 
-  // Natural sort by filename
   function naturalSort(a: string, b: string) {
     return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
   }
@@ -32,13 +31,6 @@ export function MediaLibrary() {
       return;
     }
     const sorted = [...items].sort((a, b) => naturalSort(a.fileName, b.fileName));
-    const updatedFrameImageMap = { ...page.frameImageMap };
-    page.frames.forEach((frame, i) => {
-      if (sorted[i]) updatedFrameImageMap[frame.id] = sorted[i].fileName;
-    });
-    const updatedPage = { ...page, frameImageMap: updatedFrameImageMap };
-    const updatedPages = pages.map((p, i) => (i === currentPageIndex ? updatedPage : p));
-    // Use setFrames as a proxy — we need direct store access; handled via assignImage loop
     sorted.slice(0, page.frames.length).forEach((item, i) => {
       useBookStore.getState().assignImage(page.frames[i].id, item.fileName);
     });
@@ -48,7 +40,6 @@ export function MediaLibrary() {
     <aside className="setup-panel media-panel">
       <h2 className="panel-title">Media</h2>
 
-      {/* Drop zone / import button */}
       <section className="panel-section">
         <div
           className={`drop-zone${dragOver ? ' drop-zone--active' : ''}`}
@@ -77,7 +68,6 @@ export function MediaLibrary() {
         </div>
       </section>
 
-      {/* Autofill */}
       {items.length > 0 && (
         <section className="panel-section">
           <button className="action-btn" onClick={handleAutofill}>
@@ -87,10 +77,11 @@ export function MediaLibrary() {
         </section>
       )}
 
-      {/* Thumbnail grid */}
       {items.length > 0 && (
         <section className="panel-section media-grid-section">
-          <label className="section-label">{items.length} image{items.length !== 1 ? 's' : ''}</label>
+          <label className="section-label">
+            {items.length} image{items.length !== 1 ? 's' : ''}
+          </label>
           <div className="media-grid">
             {items.map((item) => (
               <div
@@ -109,7 +100,11 @@ export function MediaLibrary() {
                   className="media-thumb-img"
                   draggable={false}
                 />
-                <span className="media-thumb-name">{truncate(item.fileName, 14)}</span>
+                <span className="media-thumb-name">
+                  {item.fileName.length > 14
+                    ? item.fileName.slice(0, 11) + '…'
+                    : item.fileName}
+                </span>
               </div>
             ))}
           </div>
@@ -123,11 +118,4 @@ export function MediaLibrary() {
       )}
     </aside>
   );
-}
-
-function truncate(str: string, max: number) {
-  if (str.length <= max) return str;
-  const ext = str.lastIndexOf('.');
-  if (ext > 0) return str.slice(0, max - 4) + '…' + str.slice(ext);
-  return str.slice(0, max) + '…';
 }

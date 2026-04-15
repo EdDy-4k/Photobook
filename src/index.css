@@ -941,3 +941,174 @@ html, body, #root {
   color: var(--dust);
   text-align: center;
 }
+
+/* ─── V3: Page navigator reorder + delete ───────────────────────────────── */
+.page-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 2px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--ink-muted);
+  transition: border-color 0.15s, background 0.15s;
+  cursor: grab;
+}
+.page-nav-item:active { cursor: grabbing; }
+.page-nav-item:hover  { border-color: var(--rule-light); }
+.page-nav-item.active { border-color: var(--accent); background: var(--accent-glow); }
+.page-nav-item.drag-over {
+  border-color: var(--accent);
+  background: rgba(200,169,110,0.2);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.page-nav-thumb-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 100%;
+  padding: 0;
+}
+
+.page-nav-delete-btn {
+  position: absolute;
+  top: 3px; right: 3px;
+  width: 16px; height: 16px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px;
+  background: rgba(0,0,0,0.5);
+  border: 1px solid var(--rule);
+  color: var(--dust);
+  border-radius: 2px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+  z-index: 5;
+}
+.page-nav-item:hover .page-nav-delete-btn { opacity: 1; }
+.page-nav-delete-btn:hover:not(:disabled) {
+  color: var(--danger); border-color: var(--danger);
+}
+.page-nav-delete-btn:disabled { opacity: 0 !important; cursor: default; }
+
+.page-nav-drag-handle {
+  font-size: 10px;
+  color: var(--rule-light);
+  line-height: 1;
+  margin-top: 1px;
+  pointer-events: none;
+  letter-spacing: -1px;
+}
+.page-nav-item:hover .page-nav-drag-handle { color: var(--dust); }
+
+/* ─── V3: Dynamic layout builder ────────────────────────────────────────── */
+.dyn-builder {
+  padding-top: 4px;
+}
+
+.dyn-frame-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.dyn-frame-num {
+  font-size: 10px;
+  color: var(--accent-dim);
+  width: 14px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+
+.dyn-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 9px;
+  color: var(--dust);
+  flex: 1;
+}
+
+.dyn-input {
+  width: 100% !important;
+  padding: 3px 4px !important;
+  font-size: 11px !important;
+  text-align: center;
+}
+
+.dyn-remove-btn {
+  width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px;
+  background: transparent;
+  border: 1px solid var(--rule);
+  color: var(--dust);
+  border-radius: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s;
+}
+.dyn-remove-btn:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
+.dyn-remove-btn:disabled { opacity: 0.2; cursor: default; }
+
+/* ─── V3: Background panel ───────────────────────────────────────────────── */
+.color-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.color-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.color-swatch:hover { transform: scale(1.1); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+.color-swatch.active {
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: scale(1.05);
+}
+
+.gradient-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.gradient-preset-btn {
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+  height: 40px;
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.gradient-preset-btn:hover {
+  transform: scale(1.03);
+  box-shadow: 0 3px 12px rgba(0,0,0,0.4);
+}
+
+.gradient-preset-label {
+  position: absolute;
+  bottom: 3px; left: 0; right: 0;
+  text-align: center;
+  font-size: 9px;
+  font-family: var(--font-mono);
+  color: rgba(255,255,255,0.85);
+  text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  letter-spacing: 0.05em;
+}

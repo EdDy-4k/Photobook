@@ -5,7 +5,6 @@ import { compilePDF } from '../lib/pdfCompiler';
 import {
   exportAsImages,
   estimateFileSizeKB,
-  FORMAT_META,
   type ImageFormat,
   type ExportImageOptions,
 } from '../lib/imageExporter';
