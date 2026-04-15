@@ -33,8 +33,10 @@ interface BookStore {
   setExporting: (v: boolean) => void;
   setExportProgress: (n: number) => void;
 
-  // NEW: Smart Layout applicator that preserves user images!
   applyLayoutPreset: (pageIndex: number, framePresets: { x: number, y: number, width: number, height: number, zIndex?: number }[]) => void;
+  
+  // NEW: The Autofill Brain
+  autofillPage: (pageIndex: number, allAvailableFiles: string[]) => void;
 }
 
 function persist(get: () => BookStore) {
@@ -182,31 +184,26 @@ export const useBookStore = create<BookStore>((set, get) => ({
   setExporting: (v) => set({ isExporting: v, exportProgress: 0 }),
   setExportProgress: (n) => set({ exportProgress: n }),
 
-  // NEW: The magic function to apply layouts and preserve images
   applyLayoutPreset: (pageIndex, framePresets) => {
     const { pages } = get();
     const updated = pages.map((p, i) => {
       if (i !== pageIndex) return p;
 
-      // 1. Grab all the current images on the page
       const oldFrameIds = p.frames.map(f => f.id);
       const oldImages = oldFrameIds.map(id => p.frameImageMap[id]).filter(Boolean);
 
-      // 2. Build the new frame geometries
       const newFrames: Frame[] = framePresets.map((fp, index) => ({
         id: `frame_${Date.now()}_${index}`,
         ...fp,
         zIndex: fp.zIndex ?? index + 1
       }));
 
-      // 3. Match old images to new frames (so you don't lose your work!)
       const newImageMap: Record<string, string> = {};
       const newCropState: Record<string, CropState> = {};
 
       newFrames.forEach((frame, index) => {
         if (oldImages[index]) {
           newImageMap[frame.id] = oldImages[index];
-          // Reset the zoom/pan since the box size just changed
           newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };
         }
       });
@@ -222,4 +219,58 @@ export const useBookStore = create<BookStore>((set, get) => ({
     set({ pages: updated, selectedFrameId: null, cropFrameId: null });
     persist(get);
   },
+
+  // NEW: The Autofill Logic
+  autofillPage: (pageIndex, allAvailableFiles) => {
+    const { pages } = get();
+
+    // 1. Find all images currently used anywhere in the book
+    const usedImages = new Set<string>();
+    pages.forEach(p => {
+      Object.values(p.frameImageMap).forEach(fileName => {
+        if (fileName) usedImages.add(fileName);
+      });
+    });
+
+    // 2. Filter out used images, and sort the rest by filename
+    const unusedImages = allAvailableFiles
+      .filter(fileName => !usedImages.has(fileName))
+      .sort((a, b) => a.localeCompare(b));
+
+    if (unusedImages.length === 0) return; // No images left to autofill!
+
+    // 3. Find the current page and update it
+    const updated = pages.map((p, i) => {
+      if (i !== pageIndex) return p;
+
+      // Find all frames on this page that don't have an image yet
+      const emptyFrames = p.frames.filter(f => !p.frameImageMap[f.id]);
+      if (emptyFrames.length === 0) return p; // Page is already full
+
+      // Shuffle the empty frames so the sorted images drop in randomly
+      const randomizedFrames = [...emptyFrames].sort(() => Math.random() - 0.5);
+
+      const newImageMap = { ...p.frameImageMap };
+      const newCropState = { ...p.frameCropState };
+
+      // Plop the images into the frames
+      let imageIndex = 0;
+      for (const frame of randomizedFrames) {
+        if (imageIndex < unusedImages.length) {
+          newImageMap[frame.id] = unusedImages[imageIndex];
+          newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };
+          imageIndex++;
+        }
+      }
+
+      return {
+        ...p,
+        frameImageMap: newImageMap,
+        frameCropState: newCropState
+      };
+    });
+
+    set({ pages: updated });
+    persist(get);
+  }
 }));

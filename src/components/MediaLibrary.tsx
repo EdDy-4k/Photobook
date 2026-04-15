@@ -4,7 +4,8 @@ import { useBookStore } from '../store/bookStore';
 
 export function MediaLibrary() {
   const { items, addFiles, isLoading } = useMediaStore();
-  const { pages, currentPageIndex } = useBookStore();
+  // NEW: We brought in autofillPage from the store
+  const { pages, currentPageIndex, autofillPage } = useBookStore();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -19,10 +20,6 @@ export function MediaLibrary() {
     if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
   }
 
-  function naturalSort(a: string, b: string) {
-    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-  }
-
   function handleAutofill() {
     if (!items.length) return;
     const page = pages[currentPageIndex];
@@ -30,10 +27,12 @@ export function MediaLibrary() {
       alert('Add a layout to the page first, then autofill.');
       return;
     }
-    const sorted = [...items].sort((a, b) => naturalSort(a.fileName, b.fileName));
-    sorted.slice(0, page.frames.length).forEach((item, i) => {
-      useBookStore.getState().assignImage(page.frames[i].id, item.fileName);
-    });
+    
+    // NEW: Grab a list of every file in the library
+    const allFileNames = items.map(item => item.fileName);
+    
+    // NEW: Send that list to our smart autofill brain
+    autofillPage(currentPageIndex, allFileNames);
   }
 
   return (
@@ -73,7 +72,8 @@ export function MediaLibrary() {
           <button className="action-btn" onClick={handleAutofill}>
             ⚡ Autofill Page ({items.length} images)
           </button>
-          <p className="hint-text">Fills frames in filename order</p>
+          {/* Updated hint text to reflect the new smart logic */}
+          <p className="hint-text">Smart fills empty frames with unused images</p>
         </section>
       )}
 
