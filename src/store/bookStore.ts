@@ -32,6 +32,9 @@ interface BookStore {
 
   setExporting: (v: boolean) => void;
   setExportProgress: (n: number) => void;
+
+  // NEW: Smart Layout applicator that preserves user images!
+  applyLayoutPreset: (pageIndex: number, framePresets: { x: number, y: number, width: number, height: number, zIndex?: number }[]) => void;
 }
 
 function persist(get: () => BookStore) {
@@ -100,7 +103,6 @@ export const useBookStore = create<BookStore>((set, get) => ({
     const [moved] = updated.splice(fromIndex, 1);
     updated.splice(toIndex, 0, moved);
     const reindexed = updated.map((p, i) => ({ ...p, index: i }));
-    // Keep current page tracked correctly after reorder
     let newCurrent = currentPageIndex;
     if (currentPageIndex === fromIndex) {
       newCurrent = toIndex;
@@ -179,4 +181,45 @@ export const useBookStore = create<BookStore>((set, get) => ({
 
   setExporting: (v) => set({ isExporting: v, exportProgress: 0 }),
   setExportProgress: (n) => set({ exportProgress: n }),
+
+  // NEW: The magic function to apply layouts and preserve images
+  applyLayoutPreset: (pageIndex, framePresets) => {
+    const { pages } = get();
+    const updated = pages.map((p, i) => {
+      if (i !== pageIndex) return p;
+
+      // 1. Grab all the current images on the page
+      const oldFrameIds = p.frames.map(f => f.id);
+      const oldImages = oldFrameIds.map(id => p.frameImageMap[id]).filter(Boolean);
+
+      // 2. Build the new frame geometries
+      const newFrames: Frame[] = framePresets.map((fp, index) => ({
+        id: `frame_${Date.now()}_${index}`,
+        ...fp,
+        zIndex: fp.zIndex ?? index + 1
+      }));
+
+      // 3. Match old images to new frames (so you don't lose your work!)
+      const newImageMap: Record<string, string> = {};
+      const newCropState: Record<string, CropState> = {};
+
+      newFrames.forEach((frame, index) => {
+        if (oldImages[index]) {
+          newImageMap[frame.id] = oldImages[index];
+          // Reset the zoom/pan since the box size just changed
+          newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };
+        }
+      });
+
+      return {
+        ...p,
+        frames: newFrames,
+        frameImageMap: newImageMap,
+        frameCropState: newCropState
+      };
+    });
+
+    set({ pages: updated, selectedFrameId: null, cropFrameId: null });
+    persist(get);
+  },
 }));
