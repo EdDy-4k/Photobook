@@ -159,36 +159,41 @@ function DynamicPresetBuilder({
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function LayoutPanel() {
-  // NEW: We grab applyLayoutPreset from our updated store!
-  const { currentPageIndex, applyLayoutPreset } = useBookStore();
+  // NEW: We now grab `config` and `pages` so we know if Spread Mode is active
+  const { config, pages, currentPageIndex, applyLayoutPreset } = useBookStore();
   const [customPresets, setCustomPresets] = useState<LayoutPreset[]>([]);
   const [rows, setRows] = useState(2);
   const [cols, setCols] = useState(2);
   const [showDynBuilder, setShowDynBuilder] = useState(false);
+  
+  // NEW: Track which page the user wants to apply the layout to
+  const [targetSide, setTargetSide] = useState<'left' | 'right'>('left');
 
   useEffect(() => {
     getAllPresets().then(setCustomPresets).catch(console.error);
   }, []);
 
+  // NEW: Math to figure out exactly which page index should get the layout
+  const isRightAvailable = config.spreadMode && currentPageIndex + 1 < pages.length;
+  const targetIndex = (config.spreadMode && targetSide === 'right' && isRightAvailable)
+    ? currentPageIndex + 1
+    : currentPageIndex;
+
   function applyPreset(preset: LayoutPreset) {
-    // NEW: We use the smart function instead of blindly overwriting frames
-    applyLayoutPreset(currentPageIndex, preset.frames);
+    applyLayoutPreset(targetIndex, preset.frames); // Uses our new target math!
   }
 
   function applyGrid() {
-    // NEW: Grid builder now also preserves images
     const frames = buildGridFrames(
       Math.max(1, Math.min(10, rows)),
       Math.max(1, Math.min(10, cols))
     );
-    applyLayoutPreset(currentPageIndex, frames);
+    applyLayoutPreset(targetIndex, frames); // Uses our new target math!
   }
 
   async function handleApplyDynamic(frames: Omit<Frame, 'id'>[], name: string) {
-    // NEW: Custom layouts preserve images too
-    applyLayoutPreset(currentPageIndex, frames);
+    applyLayoutPreset(targetIndex, frames); // Uses our new target math!
     
-    // Auto-save as a custom preset (we add IDs here just for the database)
     const presetToSave: LayoutPreset = {
       id: crypto.randomUUID(), name, 
       frames: frames.map(f => ({ ...f, id: crypto.randomUUID() })),
@@ -207,6 +212,35 @@ export function LayoutPanel() {
   return (
     <aside className="setup-panel" style={{ overflowY: 'auto', maxHeight: '100vh', paddingBottom: '2rem' }}>
       <h2 className="panel-title">Layout</h2>
+
+      {/* NEW: Target Page Toggle (Only shows up in Spread Mode) */}
+      {config.spreadMode && (
+        <div style={{ display: 'flex', background: '#222', borderRadius: '6px', padding: '4px', marginBottom: '16px' }}>
+          <button
+            style={{
+              flex: 1, padding: '6px 0', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold',
+              background: targetSide === 'left' ? '#c8a96e' : 'transparent',
+              color: targetSide === 'left' ? '#000' : '#fff',
+            }}
+            onClick={() => setTargetSide('left')}
+          >
+            Apply to Left
+          </button>
+          <button
+            style={{
+              flex: 1, padding: '6px 0', border: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold',
+              background: targetSide === 'right' ? '#c8a96e' : 'transparent',
+              color: targetSide === 'right' ? '#000' : '#888',
+              cursor: isRightAvailable ? 'pointer' : 'not-allowed',
+            }}
+            onClick={() => isRightAvailable && setTargetSide('right')}
+            disabled={!isRightAvailable}
+            title={!isRightAvailable ? "Add a page to the book first!" : ""}
+          >
+            Apply to Right
+          </button>
+        </div>
+      )}
 
       {/* Built-in presets */}
       <section className="panel-section">
@@ -278,7 +312,6 @@ export function LayoutPanel() {
 // ── Mini SVG thumbnail ────────────────────────────────────────────────────────
 
 function PresetThumb({ frames }: { frames: Frame[] }) {
-  // Sort frames by zIndex so overlapping previews render correctly
   const sortedFrames = [...frames].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
   
   return (

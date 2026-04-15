@@ -34,9 +34,8 @@ interface BookStore {
   setExportProgress: (n: number) => void;
 
   applyLayoutPreset: (pageIndex: number, framePresets: { x: number, y: number, width: number, height: number, zIndex?: number }[]) => void;
-  
-  // NEW: The Autofill Brain
   autofillPage: (pageIndex: number, allAvailableFiles: string[]) => void;
+  toggleSpreadMode: () => void;
 }
 
 function persist(get: () => BookStore) {
@@ -128,10 +127,13 @@ export const useBookStore = create<BookStore>((set, get) => ({
 
   selectFrame: (frameId) => set({ selectedFrameId: frameId }),
 
+  // FIX: Clear image searches ALL pages to find the frame
   clearFrameImage: (frameId) => {
-    const { pages, currentPageIndex } = get();
-    const updated = pages.map((p, i) => {
-      if (i !== currentPageIndex) return p;
+    const { pages } = get();
+    const updated = pages.map((p) => {
+      const hasFrame = p.frames.some(f => f.id === frameId);
+      if (!hasFrame) return p; // Skip pages that don't have this frame
+      
       const map = { ...p.frameImageMap };
       delete map[frameId];
       const crop = { ...p.frameCropState };
@@ -142,10 +144,13 @@ export const useBookStore = create<BookStore>((set, get) => ({
     persist(get);
   },
 
+  // FIX: Assign image searches ALL pages to find the right frame
   assignImage: (frameId, fileName) => {
-    const { pages, currentPageIndex } = get();
-    const updated = pages.map((p, i) => {
-      if (i !== currentPageIndex) return p;
+    const { pages } = get();
+    const updated = pages.map((p) => {
+      const hasFrame = p.frames.some(f => f.id === frameId);
+      if (!hasFrame) return p; // Skip pages that don't have this frame
+
       return {
         ...p,
         frameImageMap: { ...p.frameImageMap, [frameId]: fileName },
@@ -162,10 +167,12 @@ export const useBookStore = create<BookStore>((set, get) => ({
   enterCrop: (frameId) => set({ cropFrameId: frameId }),
   exitCrop: () => set({ cropFrameId: null }),
 
+  // FIX: Update crop searches ALL pages to find the right frame
   updateCrop: (frameId, crop) => {
-    const { pages, currentPageIndex } = get();
-    const updated = pages.map((p, i) => {
-      if (i !== currentPageIndex) return p;
+    const { pages } = get();
+    const updated = pages.map((p) => {
+      const hasFrame = p.frames.some(f => f.id === frameId);
+      if (!hasFrame) return p;
       return { ...p, frameCropState: { ...p.frameCropState, [frameId]: crop } };
     });
     set({ pages: updated });
@@ -188,43 +195,33 @@ export const useBookStore = create<BookStore>((set, get) => ({
     const { pages } = get();
     const updated = pages.map((p, i) => {
       if (i !== pageIndex) return p;
-
       const oldFrameIds = p.frames.map(f => f.id);
       const oldImages = oldFrameIds.map(id => p.frameImageMap[id]).filter(Boolean);
-
       const newFrames: Frame[] = framePresets.map((fp, index) => ({
         id: `frame_${Date.now()}_${index}`,
         ...fp,
         zIndex: fp.zIndex ?? index + 1
       }));
-
       const newImageMap: Record<string, string> = {};
       const newCropState: Record<string, CropState> = {};
-
       newFrames.forEach((frame, index) => {
         if (oldImages[index]) {
           newImageMap[frame.id] = oldImages[index];
           newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };
         }
       });
-
-      return {
-        ...p,
-        frames: newFrames,
-        frameImageMap: newImageMap,
-        frameCropState: newCropState
-      };
+      return { ...p, frames: newFrames, frameImageMap: newImageMap, frameCropState: newCropState };
     });
-
     set({ pages: updated, selectedFrameId: null, cropFrameId: null });
     persist(get);
   },
 
-  // NEW: The Autofill Logic
+  // FIX: Autofill now respects Spread Mode and fills both pages!
   autofillPage: (pageIndex, allAvailableFiles) => {
-    const { pages } = get();
+    const { pages, config } = get();
+    // Target both pages if spread mode is on
+    const targetPages = config.spreadMode ? [pageIndex, pageIndex + 1] : [pageIndex];
 
-    // 1. Find all images currently used anywhere in the book
     const usedImages = new Set<string>();
     pages.forEach(p => {
       Object.values(p.frameImageMap).forEach(fileName => {
@@ -232,37 +229,31 @@ export const useBookStore = create<BookStore>((set, get) => ({
       });
     });
 
-    // 2. Filter out used images, and sort the rest by filename
-    const unusedImages = allAvailableFiles
+    let unusedImages = allAvailableFiles
       .filter(fileName => !usedImages.has(fileName))
       .sort((a, b) => a.localeCompare(b));
 
-    if (unusedImages.length === 0) return; // No images left to autofill!
+    if (unusedImages.length === 0) return;
 
-    // 3. Find the current page and update it
     const updated = pages.map((p, i) => {
-      if (i !== pageIndex) return p;
+      if (!targetPages.includes(i)) return p; // Only touch target pages
 
-      // Find all frames on this page that don't have an image yet
       const emptyFrames = p.frames.filter(f => !p.frameImageMap[f.id]);
-      if (emptyFrames.length === 0) return p; // Page is already full
+      if (emptyFrames.length === 0) return p;
 
-      // Shuffle the empty frames so the sorted images drop in randomly
       const randomizedFrames = [...emptyFrames].sort(() => Math.random() - 0.5);
-
       const newImageMap = { ...p.frameImageMap };
       const newCropState = { ...p.frameCropState };
 
-      // Plop the images into the frames
-      let imageIndex = 0;
       for (const frame of randomizedFrames) {
-        if (imageIndex < unusedImages.length) {
-          newImageMap[frame.id] = unusedImages[imageIndex];
-          newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };
-          imageIndex++;
+        if (unusedImages.length > 0) {
+          const nextImage = unusedImages.shift(); // take from the front of unused
+          if (nextImage) {
+            newImageMap[frame.id] = nextImage;
+            newCropState[frame.id] = { translateX: 0, translateY: 0, scale: 1 };
+          }
         }
       }
-
       return {
         ...p,
         frameImageMap: newImageMap,
@@ -271,6 +262,12 @@ export const useBookStore = create<BookStore>((set, get) => ({
     });
 
     set({ pages: updated });
+    persist(get);
+  },
+
+  toggleSpreadMode: () => {
+    const { config } = get();
+    set({ config: { ...config, spreadMode: !config.spreadMode } });
     persist(get);
   }
 }));
