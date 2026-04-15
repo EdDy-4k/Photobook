@@ -16,5 +16,15 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(reg => console.log('Offline App Ready!'))
+            .catch(err => console.error('Offline App Failed:', err));
+        });
+      }
+    </script>
   </body>
 </html>
